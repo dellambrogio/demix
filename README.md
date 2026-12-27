@@ -3,6 +3,11 @@
 Splits a song into its stems (vocals, drums, bass, guitar, piano and other) with
 [Demucs](https://pypi.org/project/demucs/), on the CPU.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/dark.png">
+  <img src="docs/light.png" alt="The browser page with a demo song: a waveform, mute, solo and volume for each stem, and the draft tab under the guitar">
+</picture>
+
 ```sh
 uv sync
 uv run demix "path/to/song.mp3"
