@@ -1,0 +1,49 @@
+[project]
+name = "demix"
+version = "0.1.0"
+description = "Split a song into its stems: vocals, drums, bass and the rest"
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = [
+    "demucs>=4.1",
+    "guitab",
+    "numpy",  # Demucs 4.1 imports it without declaring it
+    "torch>=2.9",
+    "torchaudio",  # for Guitab; listed only to get the CPU build below
+]
+
+[project.scripts]
+demix = "demix.cli:main"
+demix-tab = "demix.tab:main"
+demix-ui = "demix.ui:main"
+
+[dependency-groups]
+dev = ["pytest", "ruff"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.uv]
+environments = ["sys_platform == 'linux'"]
+
+# CPU-only PyTorch: the default Linux wheels bring several GB of CUDA libraries
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+torchaudio = { index = "pytorch-cpu" }
+# Not on PyPI. The code is MIT; the model it downloads is CC BY-NC-SA 4.0 (non-commercial)
+guitab = { git = "https://github.com/DanieleMorotti/guitab", rev = "b2537dcd1ad68fa2c1cde35496a353b0a33081d6" }
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "SIM", "ANN", "RUF"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

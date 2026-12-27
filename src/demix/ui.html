@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>demix</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f4f5f3, #151816); --panel: light-dark(#fff, #1e2220);
+  --line: light-dark(#d5d9d4, #353b37); --text: light-dark(#1b211d, #e8ece8);
+  --dim: light-dark(#5d675f, #9aa59d); --accent: light-dark(#17694a, #6fd0a5);
+  --on-accent: light-dark(#fff, #10231a); --bad: light-dark(#a92b1d, #ff9a8b);
+  --vocals: light-dark(#b8472f, #f08c72); --drums: light-dark(#8a6a00, #e0bb4a);
+  --bass: light-dark(#2f62b0, #82aef0); --other: light-dark(#17694a, #6fd0a5);
+  --guitar: light-dark(#7a4bb0, #c3a0f0);
+  --guitar-left: var(--guitar); --guitar-right: light-dark(#4b55b8, #a3acf5); --piano: light-dark(#a83a78, #f090c0);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, sans-serif; }
+button, .button { font: inherit; color: inherit; background: none; border: 1px solid var(--line);
+  border-radius: 6px; padding: 6px 12px; cursor: pointer; text-decoration: none; }
+button:hover, .button:hover { border-color: var(--dim); }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.layout { display: grid; grid-template-columns: 270px 1fr; min-height: 100vh; }
+aside { border-right: 1px solid var(--line); padding: 20px; display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+h1 { margin: 0; font-size: 22px; } h2 { margin: 0; font-size: 20px; overflow-wrap: anywhere; }
+#drop { border: 2px dashed var(--line); border-radius: 8px; padding: 22px 12px; text-align: center; width: 100%; }
+#drop strong { display: block; } #drop span, .dim { color: var(--dim); font-size: 13px; }
+body.dragging #drop { border-color: var(--accent); background: var(--panel); }
+.choice { display: grid; gap: 4px; font-size: 13px; color: var(--dim); }
+.check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: var(--dim); }
+.check input { margin: 3px 0 0; accent-color: var(--accent); }
+select { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 6px; padding: 6px 8px; width: 100%; }
+#jobName, .folder { overflow-wrap: anywhere; }
+progress { width: 100%; accent-color: var(--accent); }
+.error { color: var(--bad); }
+#songs { list-style: none; margin: 0; padding: 0; }
+#songs button { width: 100%; text-align: left; border-color: transparent; overflow-wrap: anywhere; }
+#songs button:hover { background: var(--panel); }
+#songs button[aria-current=true] { background: var(--panel); border-color: var(--line); font-weight: 600; }
+.folder { margin-top: auto; }
+main { padding: 24px; min-width: 0; }
+#empty { max-width: 34ch; margin: 22vh auto 0; text-align: center; color: var(--dim); }
+.transport { display: flex; align-items: center; gap: 14px; margin: 14px 0 18px; }
+#play { background: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 600; min-width: 84px; }
+#time { font-variant-numeric: tabular-nums; }
+.stem { display: grid; grid-template-columns: 224px 1fr; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 8px; margin-bottom: 10px; overflow: hidden; }
+.controls { padding: 12px; display: grid; gap: 8px; }
+.name { font-weight: 600; text-transform: capitalize; color: var(--c); }
+.row { display: flex; gap: 6px; align-items: center; }
+.row button, .row .button { padding: 3px 9px; font-size: 13px; }
+.row button[aria-pressed=true] { background: var(--text); color: var(--bg); }
+input[type=range] { width: 100%; margin: 0; accent-color: var(--c); }
+.wave { position: relative; height: 112px; cursor: pointer; border-left: 1px solid var(--line); }
+canvas { width: 100%; height: 100%; display: block; }
+.stem.silent canvas { opacity: .25; }
+.tab { grid-column: 1 / -1; border-top: 1px solid var(--line); }
+.tab canvas { height: 150px; cursor: pointer; }
+.tabFoot { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 12px; border-top: 1px solid var(--line); }
+.tabFoot .button { padding: 3px 9px; color: var(--text); }
+.head { position: absolute; inset: 0 auto 0 0; width: 2px; background: var(--text); pointer-events: none; }
+@media (max-width: 760px) {
+  .layout { grid-template-columns: 1fr; }
+  aside { border-right: 0; border-bottom: 1px solid var(--line); } .folder { margin-top: 0; }
+  main { padding: 20px; } #empty { margin-top: 24px; }
+  .stem { grid-template-columns: 1fr; } .wave { height: 72px; border-left: 0; border-top: 1px solid var(--line); }
+  button, .button, .row button, .row .button { min-height: 40px; min-width: 40px; }
+  .row .button { display: inline-flex; align-items: center; }
+}
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside>
+    <h1>demix</h1>
+    <button id="drop"><strong>Drop a song here</strong><span>or click to choose a file</span></button>
+    <input id="file" type="file" accept="audio/*" hidden>
+    <label class="choice">Split into
+      <select id="count">
+        <option value="6" selected>6 stems, with guitar and piano</option>
+        <option value="4">4 stems</option>
+      </select>
+    </label>
+    <label class="check"><input id="splitGuitars" type="checkbox">
+      <span>Split guitars into left and right, for songs with a different guitar on each side</span></label>
+    <div id="job" role="status" hidden>
+      <div id="jobName"></div>
+      <progress id="bar" max="1" aria-label="Progress"></progress>
+      <div id="jobText" class="dim"></div>
+    </div>
+    <ul id="songs" aria-label="Demixed songs"></ul>
+    <div class="folder dim">Saved in <span id="folder"></span></div>
+  </aside>
+  <main>
+    <p id="empty">Add a song to split it into vocals, drums, bass, guitar, piano and other.</p>
+    <section id="mixer" hidden>
+      <h2 id="title"></h2>
+      <div class="transport">
+        <button id="play" disabled>Play</button><span id="time"></span>
+        <span id="note" class="dim" role="status"></span>
+      </div>
+      <div id="stems"></div>
+    </section>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+let ctx, song = null, tracks = [], playing = false, startedAt = 0, offset = 0, loadId = 0;
+let songs = [], polling = false, busy = false;
+
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+// ---- Songs and the one being demixed
+async function refresh() {
+  const state = await (await fetch("/api/songs")).json();
+  $("folder").textContent = state.folder;
+  songs = state.songs;
+  $("songs").replaceChildren(...songs.map(({ name }) => {
+    const button = el("button", { textContent: name, onclick: () => open(name) });
+    button.setAttribute("aria-current", name === song);
+    return el("li", {}, button);
+  }));
+  return state.job;
+}
+
+function showJob(job) {
+  busy = job?.state === "running";
+  $("drop").disabled = busy;
+  $("job").hidden = !job || job.state === "done";
+  if (!job) return;
+  $("jobName").textContent = job.name ?? "";
+  $("bar").hidden = !busy;
+  if (job.progress) $("bar").value = job.progress; else $("bar").removeAttribute("value");
+  $("jobText").className = job.state === "failed" ? "error" : "dim";
+  $("jobText").textContent = job.error ??
+    (job.progress ? `Demixing, ${Math.round(job.progress * 100)}%` : "Getting ready");
+}
+
+async function poll() {
+  if (polling) return;
+  polling = true;
+  try {
+    for (;;) {
+      const job = await refresh();
+      showJob(job);
+      if (job?.state !== "running") {
+        if (job?.state === "done") open(job.name);
+        return;
+      }
+      await new Promise(done => setTimeout(done, 1000));
+    }
+  } catch {
+    showJob({ state: "failed", error: "Lost contact with demix. Is it still running?" });
+  } finally { polling = false; }
+}
+
+async function upload(file) {
+  if (!file || busy) return;
+  showJob({ name: file.name, state: "running", progress: 0 });
+  try {
+    const reply = await fetch("/api/songs?name=" + encodeURIComponent(file.name) + "&stems=" + $("count").value
+      + ($("splitGuitars").checked ? "&split_guitars=1" : ""), { method: "POST", body: file });
+    if (!reply.ok) throw new Error((await reply.json()).error);
+    poll();
+  } catch (error) {
+    showJob({ name: file.name, state: "failed", error: error.message });
+  }
+}
+
+const updateSplit = () => {
+  const box = $("splitGuitars");
+  box.disabled = $("count").value !== "6";  // 4 stems have no guitar to split
+  if (box.disabled) box.checked = false;
+};
+$("count").onchange = updateSplit;
+updateSplit();  // the browser may restore the last choice on reload
+$("drop").onclick = () => $("file").click();
+$("file").onchange = event => { upload(event.target.files[0]); event.target.value = ""; };
+addEventListener("dragover", event => { event.preventDefault(); document.body.classList.add("dragging"); });
+addEventListener("dragleave", event => { if (!event.relatedTarget) document.body.classList.remove("dragging"); });
+addEventListener("drop", event => {
+  event.preventDefault();
+  document.body.classList.remove("dragging");
+  upload(event.dataTransfer.files[0]);
+});
+
+// ---- Mixer
+async function open(name) {
+  const id = ++loadId;
+  stop(); offset = 0; tracks = []; song = name;
+  for (const b of $("songs").querySelectorAll("button")) b.setAttribute("aria-current", b.textContent === name);
+  $("empty").hidden = true; $("mixer").hidden = false;
+  $("title").textContent = name; $("time").textContent = "";
+  $("play").disabled = true; $("note").textContent = "Loading the stems";
+  $("stems").replaceChildren();
+  ctx ??= new AudioContext({ sampleRate: 44100 });
+  try {
+    const stems = songs.find(s => s.name === name).stems;
+    const buffers = await Promise.all(stems.map(async stem => {
+      const reply = await fetch(url(name, stem));
+      if (!reply.ok) throw new Error();
+      return ctx.decodeAudioData(await reply.arrayBuffer());
+    }));
+    if (id !== loadId) return;  // another song was opened meanwhile
+    tracks = buffers.map((buffer, i) => makeTrack(name, stems[i], buffer));
+    $("stems").replaceChildren(...tracks.map(t => t.node));
+    $("play").disabled = false; $("note").textContent = "";
+    mix(); drawAll(); tick();
+  } catch {
+    if (id === loadId) $("note").textContent = "The stems couldn't be loaded.";
+  }
+}
+
+const url = (name, stem) => `/stems/${encodeURIComponent(name)}/${stem}.wav`;
+
+function makeTrack(name, stem, buffer) {
+  const track = { buffer, gain: ctx.createGain(), mute: false, solo: false, volume: 1, stem };
+  track.gain.connect(ctx.destination);
+  const toggle = (key, label) => {
+    const button = el("button", { textContent: label });
+    button.setAttribute("aria-pressed", false);
+    button.setAttribute("aria-label", `${label} ${stem}`);
+    button.onclick = () => { track[key] = !track[key]; button.setAttribute("aria-pressed", track[key]); mix(); };
+    return button;
+  };
+  const volume = el("input", { type: "range", min: 0, max: 1, step: .01, value: 1 });
+  volume.setAttribute("aria-label", `Volume of ${stem}`);
+  volume.oninput = () => { track.volume = +volume.value; mix(); };
+  const save = el("a", { className: "button", textContent: "Save", href: url(name, stem), download: `${name} - ${stem}.wav` });
+  save.setAttribute("aria-label", `Save ${stem} as WAV`);
+  track.canvas = el("canvas");
+  track.head = el("div", { className: "head" });
+  const wave = el("div", { className: "wave" }, track.canvas, track.head);
+  wave.onclick = event => {
+    const box = wave.getBoundingClientRect();
+    seek((event.clientX - box.left) / box.width * buffer.duration);
+  };
+  track.node = el("div", { className: "stem" },
+    el("div", { className: "controls" }, el("div", { className: "name", textContent: stem.replace("-", " ") }),
+      el("div", { className: "row" }, toggle("mute", "Mute"), toggle("solo", "Solo"), save,
+        ...(stem.startsWith("guitar") ? [tabButton(track, name)] : [])), volume),
+    wave);
+  track.node.style.setProperty("--c", `var(--${stem})`);
+  return track;
+}
+
+// ---- Tab: the notes of a guitar, scrolling past a fixed line
+const STRINGS = ["e", "B", "G", "D", "A", "E"], TAB_SPEED = 150;  // pixels per second
+
+function tabButton(track, name) {
+  const { stem } = track;
+  const button = el("button", { textContent: "Tab" });
+  button.setAttribute("aria-label", `Show the tab of ${stem}`);
+  button.setAttribute("aria-pressed", false);
+  button.onclick = async () => {
+    if (track.tab) {
+      track.tab.hidden = !track.tab.hidden;
+      button.setAttribute("aria-pressed", !track.tab.hidden);
+      drawTab(track);
+      return;
+    }
+    const id = loadId, say = text => { if (id === loadId) $("note").textContent = text; };
+    button.disabled = true;
+    say("Making the tab. This can take a minute");
+    try {
+      const reply = await fetch("/api/tab?" + new URLSearchParams({ song: name, stem }), { method: "POST" });
+      if (!reply.ok) throw new Error((await reply.json()).error);
+      const file = kind => url(name, stem).replace(/wav$/, kind);
+      const notes = await fetch(file("json"));
+      if (!notes.ok) throw new Error("The tab couldn't be loaded.");
+      track.notes = await notes.json();
+      track.tabCanvas = el("canvas");
+      track.tabCanvas.onclick = event => {
+        const box = track.tabCanvas.getBoundingClientRect();
+        seek(position() + (event.clientX - box.left - tabLine(box.width)) / TAB_SPEED);
+      };
+      track.tab = el("div", { className: "tab" }, track.tabCanvas, el("div", { className: "tabFoot dim" },
+        el("span", { textContent: "Draft: correct it by ear. Standard tuning" }),
+        el("a", { className: "button", textContent: "Save tab", href: file("gp5"), download: `${name} - ${stem}.gp5` })));
+      track.node.append(track.tab);
+      button.setAttribute("aria-pressed", true);
+      say("");
+      if (id === loadId) drawTab(track);
+    } catch (error) { say(error.message); }
+    button.disabled = false;
+  };
+  return button;
+}
+
+const tabLine = width => Math.min(160, width * .3);  // where "now" is
+
+function drawTab(track) {
+  if (!track.tab || track.tab.hidden) return;
+  const canvas = track.tabCanvas, width = canvas.clientWidth, height = canvas.clientHeight;
+  const w = Math.floor(width * devicePixelRatio), h = Math.floor(height * devicePixelRatio);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  const g = canvas.getContext("2d");
+  g.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  g.clearRect(0, 0, width, height);
+  const css = getComputedStyle(track.node), text = css.color, panel = css.backgroundColor;
+  const color = getComputedStyle(track.node.querySelector(".name")).color;
+  const now = position(), line = tabLine(width), gap = height / 7;
+  const x = time => line + (time - now) * TAB_SPEED, y = string => string * gap;
+  g.fillStyle = text;
+  g.globalAlpha = .25;
+  for (let s = 1; s <= 6; s++) g.fillRect(0, y(s), width, 1);
+  g.globalAlpha = 1;
+  g.fillRect(line, 0, 2, height);
+  g.font = "600 13px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+  for (const [start, end, string, fret] of track.notes) {
+    if (x(end) < 0 || x(start) > width) continue;
+    const sounding = start <= now && now < end, half = fret > 9 ? 10 : 7;
+    g.globalAlpha = sounding ? .8 : .3; g.fillStyle = color;
+    g.fillRect(x(start), y(string) - 2, Math.max(0, x(end) - x(start) - 2), 4);
+    g.globalAlpha = 1; g.fillStyle = sounding ? color : panel;
+    g.fillRect(x(start) - half, y(string) - 9, half * 2, 18);
+    g.fillStyle = sounding ? panel : text;
+    g.fillText(fret, x(start), y(string));
+  }
+  g.fillStyle = panel; g.fillRect(0, 0, 22, height);
+  g.fillStyle = text;
+  STRINGS.forEach((s, i) => g.fillText(s, 11, y(i + 1)));
+}
+
+function mix() {
+  const anySolo = tracks.some(t => t.solo);
+  for (const t of tracks) {
+    const heard = anySolo ? t.solo && !t.mute : !t.mute;
+    t.gain.gain.setTargetAtTime(heard ? t.volume : 0, ctx.currentTime, .01);
+    t.node.classList.toggle("silent", !heard);
+  }
+}
+
+const duration = () => tracks[0]?.buffer.duration ?? 0;
+const position = () => playing ? Math.min(Math.max(offset, offset + ctx.currentTime - startedAt), duration()) : offset;
+
+async function play() {
+  if (!tracks.length || playing) return;
+  const id = loadId;
+  await ctx.resume();
+  if (id !== loadId || playing) return;
+  if (offset >= duration()) offset = 0;
+  startedAt = ctx.currentTime + .05;  // one start time for all, so the stems stay in sync
+  for (const t of tracks) {
+    t.source = new AudioBufferSourceNode(ctx, { buffer: t.buffer });
+    t.source.connect(t.gain);
+    t.source.start(startedAt, offset);
+  }
+  playing = true; $("play").textContent = "Pause";
+  tick();
+}
+
+function stop() {
+  if (!playing) return;
+  offset = position(); playing = false; $("play").textContent = "Play";
+  for (const t of tracks) t.source.stop();
+}
+
+function seek(to) {
+  const was = playing;
+  stop(); offset = Math.min(Math.max(to, 0), duration());
+  if (was) play(); else tick();
+}
+
+const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+function tick() {
+  if (!tracks.length) return;
+  const now = position();
+  $("time").textContent = `${clock(now)} / ${clock(duration())}`;
+  for (const t of tracks) { t.head.style.left = `${now / duration() * 100}%`; drawTab(t); }
+  if (playing && now >= duration()) stop();
+  if (playing) requestAnimationFrame(tick);
+}
+
+function drawAll() {
+  // One scale for all, so a quiet stem looks quiet
+  const width = Math.floor(tracks[0].canvas.clientWidth * devicePixelRatio);
+  const all = tracks.map(t => peaks(t.buffer, width));
+  const top = Math.max(.01, ...all.map(p => p.reduce((a, b) => Math.max(a, b), 0)));
+  tracks.forEach((t, i) => {
+    const height = t.canvas.height = Math.floor(t.canvas.clientHeight * devicePixelRatio);
+    t.canvas.width = width;
+    const g = t.canvas.getContext("2d");
+    g.fillStyle = getComputedStyle(t.node.querySelector(".name")).color;
+    drawTab(t);
+    all[i].forEach((p, x) => { const h = Math.max(1, p / top * height * .9); g.fillRect(x, (height - h) / 2, 1, h); });
+  });
+}
+
+function peaks(buffer, width) {
+  const out = new Float32Array(width), size = buffer.length / width;
+  // Every channel: a split guitar is silent on one side
+  const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c));
+  for (let x = 0; x < width; x++) {
+    let top = 0;
+    for (const data of channels)
+      for (let i = Math.floor(x * size); i < (x + 1) * size && i < data.length; i += 4) top = Math.max(top, Math.abs(data[i]));
+    out[x] = top;
+  }
+  return out;
+}
+
+$("play").onclick = () => playing ? stop() : play();
+addEventListener("keydown", event => {
+  if (event.target.closest("button, a, input, select")) return;
+  if (event.key === " ") { event.preventDefault(); playing ? stop() : play(); }
+  if (event.key === "ArrowLeft") seek(position() - 5);
+  if (event.key === "ArrowRight") seek(position() + 5);
+});
+let resizing;
+addEventListener("resize", () => { clearTimeout(resizing); resizing = setTimeout(() => tracks.length && drawAll(), 150); });
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => tracks.length && drawAll());
+
+poll();
+</script>
+</body>
+</html>
